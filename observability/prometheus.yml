@@ -1,0 +1,10 @@
+# Minimal Prometheus scrape + Grafana datasource notes for local/K8s.
+
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: scaleeats-api
+    metrics_path: /metrics/
+    static_configs:
+      - targets: ["api:8000"]

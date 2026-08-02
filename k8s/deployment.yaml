@@ -1,0 +1,102 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: scaleeats
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scaleeats-api
+  namespace: scaleeats
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: scaleeats-api
+  template:
+    metadata:
+      labels:
+        app: scaleeats-api
+    spec:
+      containers:
+        - name: api
+          image: scaleeats-api:latest
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: scaleeats-secrets
+          readinessProbe:
+            httpGet:
+              path: /ready/
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health/
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scaleeats-api
+  namespace: scaleeats
+spec:
+  selector:
+    app: scaleeats-api
+  ports:
+    - port: 80
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scaleeats-worker
+  namespace: scaleeats
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scaleeats-worker
+  template:
+    metadata:
+      labels:
+        app: scaleeats-worker
+    spec:
+      containers:
+        - name: worker
+          image: scaleeats-api:latest
+          command: ["celery", "-A", "apps.config", "worker", "-l", "info"]
+          envFrom:
+            - secretRef:
+                name: scaleeats-secrets
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: scaleeats
+  namespace: scaleeats
+  annotations:
+    nginx.ingress.kubernetes.io/limit-rps: "30"
+spec:
+  rules:
+    - host: scaleeats.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: scaleeats-api
+                port:
+                  number: 80
