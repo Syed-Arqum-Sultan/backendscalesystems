@@ -1,29 +1,51 @@
-# ScaleEats — Production-grade food delivery backend (learning project)
+# ScaleEats: food-delivery backend
 
-Modular monolith (Django + DRF) evolving toward distributed architecture.
-See [docs/architecture/](docs/architecture/) and [PROJECT_SPEC.md](PROJECT_SPEC.md).
+A food-delivery backend (DoorDash / Uber Eats style) built as a **modular monolith** on Django + DRF, designed to be split into services later. It is a learning project: every architectural choice is written up with alternatives, trade-offs and failure modes in [docs/architecture/](docs/architecture/).
 
-## Quick start (local, no Docker)
+## What's in it
+
+| Context | Covers |
+|---|---|
+| `identity` | Registration, login, token refresh, `me` (JWT) |
+| `catalog` | Restaurants and menus |
+| `ordering` | Carts, orders, cancellation, **idempotent order creation**, transactional **outbox** events |
+| `payments` | Payment webhook handling |
+| `dispatch` | Driver location updates and delivery claiming |
+| `notifications` | Signal-driven notifications with pluggable adapters, plus a worker service |
+| `ops` | Admin order listing |
+
+Cross-cutting: health (`/health/`), readiness (`/ready/`) and Prometheus metrics (`/metrics/`) endpoints, OpenAPI docs (`/api/docs/`), structured logging, pagination and uniform error handling.
+
+## Architecture
+
+```
+Clients → Nginx → Django/DRF → Postgres
+                 ↘ Redis (cache, locks, rate counters)
+                 ↘ RabbitMQ ← Celery workers
+                 ↘ Prometheus metrics
+```
+
+Why a modular monolith first, what breaks at 10x traffic and what gets extracted first: see [00-overview](docs/architecture/00-overview.md), [02-data-and-consistency](docs/architecture/02-data-and-consistency.md) and [05-distributed-evolution](docs/architecture/05-distributed-evolution.md).
+
+## Quick start
 
 ```bash
-py -3.12 -m venv .venv
-.\.venv\Scripts\activate          # Windows
+python -m venv .venv && source .venv/bin/activate   # Windows: .\.venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env
+cp .env.example .env
 python manage.py migrate
-python manage.py createsuperuser  # optional
 python manage.py runserver
 ```
 
-Health: `GET http://127.0.0.1:8000/health/`
+Health check: `GET http://127.0.0.1:8000/health/`
 
-## Docker Compose
+### Docker Compose
 
 ```bash
 docker compose up --build
 ```
 
-Services: API, Postgres, Redis, RabbitMQ, Celery worker, Celery beat, Nginx (profile `full`).
+Runs the API, Postgres, Redis, RabbitMQ, a Celery worker and Celery beat (Nginx under the `full` profile).
 
 ## Tests
 
@@ -31,12 +53,12 @@ Services: API, Postgres, Redis, RabbitMQ, Celery worker, Celery beat, Nginx (pro
 pytest
 ```
 
-## Project layout
+Current tests cover health, auth, order idempotency with the payment webhook, and delivery claiming. CI runs on GitHub Actions.
 
-```
-apps/
-  config/           # settings, urls, celery, middleware
-  identity/ catalog/ ordering/ payments/ dispatch/ notifications/ ops/
-docs/architecture/
-k8s/ terraform/ nginx/ .github/workflows/
-```
+## Deployment skeletons
+
+`Dockerfile`, `k8s/deployment.yaml`, `nginx/nginx.conf`, `observability/prometheus.yml` and a Terraform starting point in `terraform/`.
+
+## Roadmap
+
+See [docs/architecture/04-roadmap.md](docs/architecture/04-roadmap.md).
